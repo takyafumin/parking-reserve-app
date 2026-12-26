@@ -17,7 +17,7 @@ input[type=radio],input[type=checkbox]{min-height:auto}
 button{background:#0b57a4;border-color:#0b57a4;color:#fff;cursor:pointer}
 button.secondary{background:#fff;color:#0b57a4}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem}
-.spaces{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem;padding:0;border:0;margin:.5rem 0}
+.spaces{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.5rem;padding:0;border:0;margin:.5rem 0}
 .spaces>*{background:#fff;border:1px solid #d8dde2;border-radius:.5rem;padding:.6rem;margin:0}
 .spaces .off{background:#e9ecef;color:#5c656d}
 .table{overflow-x:auto}
