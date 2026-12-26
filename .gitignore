@@ -1,0 +1,8 @@
+node_modules/
+.serverless/
+data/
+coverage/
+.env
+.env.*
+*.db
+*.db-journal
