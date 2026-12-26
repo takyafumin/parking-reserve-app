@@ -43,6 +43,7 @@ flowchart LR
 | src/db/storage*.ts | 保存先の差し替え (S3 / ローカルファイル) |
 | src/db/migrations.ts | `PRAGMA user_version` によるスキーマ管理 |
 | src/mail/ | メール送信。`write()` の外から呼ぶ |
+| scripts/emulator/ | AWS Emulator (Docker) に対する確認。`npm run check:emulator` |
 
 ## 永続化
 

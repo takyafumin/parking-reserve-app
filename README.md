@@ -24,6 +24,24 @@ http://localhost:3000 を開き、`admin@example.com` でログインします�
 
 確認は `npm run check` (型検査・lint・テスト) です。
 
+## AWS Emulator で確認する (任意)
+
+[AWS Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html) に対して、AWS SDK を使う部分を確認します。Docker が必要です。AWS のアカウントと認証情報は使いません。
+
+```bash
+npm run check:emulator
+```
+
+初回はイメージを作るためにダウンロードが発生します (作成後のサイズは約2.2GB)。コンテナは 127.0.0.1 だけで待ち受け、利用データの送信はオフにし、終了時に削除します。ポート 9297 が使用中の場合は `EMULATOR_PORT` で変えてください。イメージを消すには `docker rmi parking-aws-emulator` を実行します。
+
+| 確認すること | 確認できないこと |
+| --- | --- |
+| S3 の条件付き読み書きと同時書き込み | IAM の権限 (AWS と同じようには評価されない) |
+| 未検証アドレスからの SES 送信の拒否 | メール送信の成功と到達 |
+| Lambda の入口から S3・SES までの呼び出し | API Gateway、SSM、CloudFormation、デプロイ |
+
+エミュレータは本物の AWS と一致するとは限りません。macOS で確認しています。
+
 ## 初回設定
 
 以下は `prod` ステージの例です。AWS の認証情報と AWS CLI を用意してください。
