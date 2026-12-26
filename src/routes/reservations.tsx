@@ -15,7 +15,7 @@ import { listSpacesOn } from "../repo/spaces";
 import { listAdminEmails } from "../repo/users";
 import { Layout } from "../views/layout";
 import { ActionButton, ReservationSummary } from "../views/parts";
-import { type AppEnv, allow, type Deps, done, flashProps, parseId } from "./context";
+import { type AppEnv, allow, type Deps, done, flashProps, parseId, writeAs } from "./context";
 
 const optionalText = (schema: z.ZodString) =>
   z.union([z.literal("").transform(() => null), schema]).default(null);
@@ -29,7 +29,8 @@ const applicationSchema = z.object({
   carNumber: optionalText(z.string().trim().max(30)),
 });
 
-export function reservationRoutes({ store, mailer, config, now }: Deps) {
+export function reservationRoutes(deps: Deps) {
+  const { store, mailer, config, now } = deps;
   const routes = new Hono<AppEnv>();
 
   routes.get("/availability", allow("resident", "admin"), async (c) => {
@@ -104,9 +105,8 @@ export function reservationRoutes({ store, mailer, config, now }: Deps) {
   routes.post("/reservations", allow("resident"), async (c) => {
     const parsed = applicationSchema.safeParse(await c.req.parseBody());
     if (!parsed.success) throw new DomainError("入力内容を確認してください", 400);
-    const user = c.get("user");
     const at = now();
-    const { reservation, admins } = await store.write((db) => {
+    const { reservation, admins } = await writeAs(c, deps, ["resident"], (db, user) => {
       const id = createReservation(db, user, parsed.data, at);
       const reservation = findReservation(db, id);
       if (!reservation) throw new Error("作成した予約が読めません");
@@ -143,8 +143,8 @@ export function reservationRoutes({ store, mailer, config, now }: Deps) {
     const user = c.get("user");
     const id = parseId(c);
     const at = now();
-    const { reservation, admins } = await store.write((db) => ({
-      reservation: changeStatus(db, user, id, "cancelled", at),
+    const { reservation, admins } = await writeAs(c, deps, ["resident", "admin"], (db, actor) => ({
+      reservation: changeStatus(db, actor, id, "cancelled", at),
       admins: listAdminEmails(db),
     }));
     const messages = cancelledMessages(user.id, admins, reservation, config.appUrl);

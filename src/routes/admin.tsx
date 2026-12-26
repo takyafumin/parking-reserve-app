@@ -18,7 +18,7 @@ import { createUser, listUsers, type User, updateUser } from "../repo/users";
 import { Layout, ROLE_LABELS } from "../views/layout";
 import { ActionButton, ReservationSummary, STATUS_LABELS } from "../views/parts";
 import { emailSchema } from "./auth";
-import { type AppEnv, allow, type Deps, done, flashProps, parseId } from "./context";
+import { type AppEnv, allow, type Deps, done, flashProps, parseId, writeAs } from "./context";
 
 const userSchema = z.object({
   email: emailSchema,
@@ -114,7 +114,8 @@ function UserFields({ user }: { user?: User }) {
   );
 }
 
-export function adminRoutes({ store, mailer, config, now }: Deps) {
+export function adminRoutes(deps: Deps) {
+  const { store, mailer, config, now } = deps;
   const routes = new Hono<AppEnv>();
   routes.use("*", allow("admin"));
 
@@ -164,8 +165,8 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
     routes.post(`/reservations/:id/${action}`, async (c) => {
       const id = parseId(c);
       const at = now();
-      const reservation = await store.write((db) =>
-        changeStatus(db, c.get("user"), id, status, at),
+      const reservation = await writeAs(c, deps, ["admin"], (db, user) =>
+        changeStatus(db, user, id, status, at),
       );
       const messages = decidedMessages(reservation, `${config.appUrl}/reservations`);
       const mailed = await deliver(mailer, messages);
@@ -236,7 +237,7 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
         );
       }
     }
-    await store.write((db) => {
+    await writeAs(c, deps, ["admin"], (db) => {
       // 確認していない予約があれば切り替えない (判定や確認画面の表示の後に申請された場合)
       const unseen = (reservation: { id: number }) => !confirmed?.includes(String(reservation.id));
       if (contracted && listActiveForSpace(db, id, today).some(unseen)) {
@@ -279,7 +280,7 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
 
   routes.post("/users", async (c) => {
     const input = await parseUser(await c.req.parseBody());
-    await store.write((db) => createUser(db, input));
+    await writeAs(c, deps, ["admin"], (db) => createUser(db, input));
     return done(c, "/admin/users", "saved");
   });
 
@@ -287,7 +288,7 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
     const id = parseId(c);
     const body = await c.req.parseBody();
     const input = { ...(await parseUser(body)), active: body.active === "1" };
-    await store.write((db) => updateUser(db, c.get("user").id, id, input));
+    await writeAs(c, deps, ["admin"], (db, user) => updateUser(db, user.id, id, input));
     return done(c, "/admin/users", "saved");
   });
 

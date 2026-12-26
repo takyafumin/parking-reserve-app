@@ -40,11 +40,6 @@ build:
     outExtension:
       .js: .mjs
 
-package:
-  # 依存はesbuildがまとめる。AWS SDKはランタイム同梱のものを使う
-  patterns:
-    - "!**"
-
 functions:
   app:
     handler: src/lambda.handler
