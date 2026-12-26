@@ -98,6 +98,15 @@ describe("store", () => {
     expect(await emails(createStore(storage))).toEqual(["a@example.com"]);
   });
 
+  it("同じ内容の同時書き込みで、負けた側を成功扱いにしない", async () => {
+    const storage = new MemoryStorage();
+    await createStore(storage).write(() => {});
+    const results = await Promise.allSettled(
+      [1, 2].map(() => createStore(storage).write(addUser("a@example.com"))),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
   it("コールバックが失敗したら保存しない", async () => {
     const storage = new MemoryStorage();
     const store = createStore(storage);

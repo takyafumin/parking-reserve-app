@@ -17,6 +17,18 @@ describe("予約", () => {
     expect(await t.reservations()).toHaveLength(1);
   });
 
+  it("同じ入居者の同じ申請が同時に届いても、成功と通知は1件分", async () => {
+    const t = await setup();
+    const { alice } = await t.seed();
+    const responses = await Promise.all(
+      [t.instance().app, t.instance().app].map((app) =>
+        t.form("/reservations", apply(), alice, app),
+      ),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([303, 409]);
+    expect(t.sent).toHaveLength(1);
+  });
+
   it("別の区画への同時申請は、両方残る", async () => {
     const t = await setup();
     const { alice, bob } = await t.seed();

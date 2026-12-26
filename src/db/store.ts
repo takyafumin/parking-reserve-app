@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -68,6 +69,9 @@ export function createStore(
     try {
       const result = callback(db);
       if (result instanceof Promise) throw new TypeError("write() のコールバックは同期にする");
+      // 別のインスタンスが同じ操作をしてもバイト列が一致しないようにする。
+      // write() は一致をもって「自分の書き込みが保存済み」と判定する
+      db.exec(`PRAGMA application_id = ${randomInt(1, 2 ** 31)}`);
       db.exec("COMMIT");
       return result;
     } catch (error) {
