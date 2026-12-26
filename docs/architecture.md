@@ -38,7 +38,9 @@ flowchart LR
 | src/views/ | 画面 (Hono JSX) |
 | src/repo/ | SQL。ここ以外に書かない |
 | src/date.ts | 日付の扱い (日本時間) |
+| src/config.ts | 環境変数からの設定 |
 | src/db/store.ts | S3との同期。`read()` / `write()` を公開 |
+| src/db/storage*.ts | 保存先の差し替え (S3 / ローカルファイル) |
 | src/db/migrations.ts | `PRAGMA user_version` によるスキーマ管理 |
 | src/mail/ | メール送信。`write()` の外から呼ぶ |
 
