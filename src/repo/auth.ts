@@ -12,6 +12,10 @@ function recentLinks(db: DatabaseSync, userId: number, now: number): number {
   return Number(row?.n);
 }
 
+function hasAdmin(db: DatabaseSync): boolean {
+  return db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get() !== undefined;
+}
+
 /** 読み取りだけで判定する。未登録のアドレスでDBを書き換えないために使う。 */
 export function canSendLink(
   db: DatabaseSync,
@@ -20,7 +24,8 @@ export function canSendLink(
   now: number,
 ): boolean {
   const user = findUserByEmail(db, email);
-  if (!user) return email === adminEmail;
+  // 設定値のアドレスは、管理者が1人もいない最初の登録にだけ使う
+  if (!user) return email === adminEmail && !hasAdmin(db);
   return user.active === 1 && recentLinks(db, user.id, now) < MAX_LINKS_PER_WINDOW;
 }
 
@@ -41,23 +46,33 @@ export function issueLoginToken(
   return true;
 }
 
-/** トークンを使い切ってセッションを作る。無効なら false (何も変更しない)。 */
-export function consumeLoginToken(
-  db: DatabaseSync,
-  input: { tokenHash: string; sessionHash: string; now: number },
-): boolean {
-  const { tokenHash, sessionHash, now } = input;
+/** 読み取りだけで判定する。無効なトークンでDBを書き換えないために使う。 */
+export function isLoginTokenValid(db: DatabaseSync, tokenHash: string, now: number): boolean {
+  return findTokenUserId(db, tokenHash, now) !== undefined;
+}
+
+function findTokenUserId(db: DatabaseSync, tokenHash: string, now: number): number | undefined {
   const row = db
     .prepare(
       `SELECT t.user_id AS userId FROM login_tokens t JOIN users u ON u.id = t.user_id
        WHERE t.token_hash = ? AND t.used_at IS NULL AND t.expires_at > ? AND u.active = 1`,
     )
     .get(tokenHash, now);
-  if (!row) return false;
+  return row ? Number(row.userId) : undefined;
+}
+
+/** トークンを使い切ってセッションを作る。無効なら false (何も変更しない)。 */
+export function consumeLoginToken(
+  db: DatabaseSync,
+  input: { tokenHash: string; sessionHash: string; now: number },
+): boolean {
+  const { tokenHash, sessionHash, now } = input;
+  const userId = findTokenUserId(db, tokenHash, now);
+  if (userId === undefined) return false;
   db.prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ?").run(now, tokenHash);
   db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)").run(
     sessionHash,
-    Number(row.userId),
+    userId,
     now + SESSION_TTL_MS,
   );
   return true;

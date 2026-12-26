@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
 import { ADMIN, ORIGIN, setup } from "./helpers";
 
 describe("ログイン", () => {
@@ -102,5 +103,53 @@ describe("ログイン", () => {
     expect((await post({})).status).toBe(403);
     expect(t.storage.puts).toBe(puts);
     expect((await post({ "Sec-Fetch-Site": "same-origin" })).status).toBe(303);
+  });
+
+  it("管理者がアドレスを変えた後は、設定値のアドレスで管理者を作らない", async () => {
+    const t = await setup();
+    const admin = await t.login(ADMIN);
+    await t.form(
+      "/admin/users/1",
+      { email: "new@example.com", name: "管理者", room: "-", role: "admin", active: "1" },
+      admin,
+    );
+    t.sent.length = 0;
+    await t.form("/login", { email: ADMIN });
+    expect(t.sent).toHaveLength(0);
+    const users = await t.store.read((db) => db.prepare("SELECT email FROM users").all());
+    expect(users).toHaveLength(1);
+  });
+
+  it("無効なトークンやセッションではDBを書き換えない", async () => {
+    const t = await setup();
+    await t.login(ADMIN);
+    const puts = t.storage.puts;
+    await t.form("/login/verify", { token: "junk" });
+    await t.form("/logout", {}, "session=junk");
+    expect(t.storage.puts).toBe(puts);
+  });
+
+  it("利用停止は、セッションやリンクが残っていても無効", async () => {
+    const t = await setup();
+    const { alice } = await t.seed();
+    await t.form("/login", { email: "alice@example.com" });
+    const token = t.lastToken();
+    // updateUser を通さず、削除に頼らない判定を確かめる
+    await t.store.write((db) => db.exec("UPDATE users SET active = 0 WHERE id = 2"));
+    expect((await t.get("/reservations", alice)).headers.get("location")).toBe("/login");
+    expect((await t.form("/login/verify", { token })).status).toBe(400);
+  });
+
+  it("httpsで公開するときはSecure属性を付ける", async () => {
+    const t = await setup();
+    await t.form("/login", { email: ADMIN });
+    const app = createApp({
+      store: t.store,
+      mailer: { send: async () => {} },
+      config: { appUrl: "https://app.example.com", adminEmail: ADMIN },
+      now: () => t.clock.now,
+    });
+    const response = await t.form("/login/verify", { token: t.lastToken() }, "", app);
+    expect(response.headers.get("set-cookie")).toContain("Secure");
   });
 });

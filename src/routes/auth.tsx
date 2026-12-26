@@ -1,7 +1,14 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { deliver } from "../mail/notify";
-import { canSendLink, consumeLoginToken, deleteSession, issueLoginToken } from "../repo/auth";
+import {
+  canSendLink,
+  consumeLoginToken,
+  deleteSession,
+  findSessionUser,
+  isLoginTokenValid,
+  issueLoginToken,
+} from "../repo/auth";
 import { Layout } from "../views/layout";
 import type { Deps } from "./context";
 import {
@@ -97,7 +104,10 @@ export function authRoutes({ store, mailer, config, now }: Deps) {
     const session = newToken();
     const input = { tokenHash: hashToken(token), sessionHash: hashToken(session) };
     const at = now().getTime();
-    const ok = await store.write((db) => consumeLoginToken(db, { ...input, now: at }));
+    // 未ログインで呼べるので、有効なトークンでなければ書き込まない
+    const ok =
+      (await store.read((db) => isLoginTokenValid(db, input.tokenHash, at))) &&
+      (await store.write((db) => consumeLoginToken(db, { ...input, now: at })));
     if (!ok) return c.html(<Expired />, 400);
     setSessionCookie(c, session, config.appUrl);
     return c.redirect("/", 303);
@@ -105,7 +115,13 @@ export function authRoutes({ store, mailer, config, now }: Deps) {
 
   routes.post("/logout", async (c) => {
     const token = readSessionToken(c);
-    if (token) await store.write((db) => deleteSession(db, hashToken(token)));
+    if (token) {
+      const hash = hashToken(token);
+      const at = now().getTime();
+      if (await store.read((db) => findSessionUser(db, hash, at))) {
+        await store.write((db) => deleteSession(db, hash));
+      }
+    }
     clearSessionCookie(c);
     return c.redirect("/login", 303);
   });

@@ -230,7 +230,13 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
         );
       }
     }
-    await store.write((db) => setContracted(db, id, contracted));
+    await store.write((db) => {
+      // 確認画面を出すかの判定の後に申請された場合
+      if (contracted && body.confirm !== "1" && listActiveForSpace(db, id, today).length > 0) {
+        throw new DomainError("この区画に予約が入りました。もう一度操作して確認してください");
+      }
+      setContracted(db, id, contracted);
+    });
     return done(c, "/admin/spaces", "saved");
   });
 

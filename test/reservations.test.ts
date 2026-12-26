@@ -122,6 +122,23 @@ describe("予約", () => {
     expect((await contracted())?.contracted).toBe(1);
   });
 
+  it("確認の判定の後に申請が入った場合も、黙って期間契約ありにしない", async () => {
+    const t = await setup();
+    const { admin, alice } = await t.seed();
+    const other = t.instance().app;
+    // 切り替えの最初の読み取りの直後に、別インスタンスで申請が入る
+    const get = t.storage.get.bind(t.storage);
+    let reads = 0;
+    t.storage.get = async (etag) => {
+      // 1回目は認証、2回目は予約の確認
+      if (++reads === 3) await t.form("/reservations", apply(), alice, other);
+      return get(etag);
+    };
+    const response = await t.form("/admin/spaces/1", { contracted: "1" }, admin);
+    expect(response.status).toBe(409);
+    expect(await t.reservations()).toHaveLength(1);
+  });
+
   it("通知の宛先", async () => {
     const t = await setup();
     const { admin, alice } = await t.seed();
