@@ -139,6 +139,30 @@ describe("予約", () => {
     expect(await t.reservations()).toHaveLength(1);
   });
 
+  it("確認画面の表示後に申請が増えた場合は、もう一度確認させる", async () => {
+    const t = await setup();
+    const { admin, alice, bob } = await t.seed();
+    await t.form("/reservations", apply(), alice);
+    const contracted = () =>
+      t.store.read((db) => db.prepare("SELECT contracted FROM spaces WHERE id = 1").get());
+    /** 確認画面を開き、そのフォームが送る confirm の値を返す。 */
+    const openWarning = async () => {
+      const html = await (await t.form("/admin/spaces/1", { contracted: "1" }, admin)).text();
+      return html.match(/name="confirm" value="([^"]*)"/)?.[1] ?? "";
+    };
+    const submit = (confirm: string) =>
+      t.form("/admin/spaces/1", { contracted: "1", confirm }, admin);
+
+    const first = await openWarning();
+    await t.form("/reservations", apply("2027-01-21"), bob);
+    expect((await submit(first)).status).toBe(409);
+    expect((await contracted())?.contracted).toBe(0);
+
+    // 開き直すと両方の予約を確認でき、切り替えられる
+    expect((await submit(await openWarning())).status).toBe(303);
+    expect((await contracted())?.contracted).toBe(1);
+  });
+
   it("通知の宛先", async () => {
     const t = await setup();
     const { admin, alice } = await t.seed();

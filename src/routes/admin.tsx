@@ -201,8 +201,10 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
     }
     const contracted = body.contracted === "1";
     const today = todayJst(now());
+    // 確認画面で見せた予約のID。確認前は undefined
+    const confirmed = typeof body.confirm === "string" ? body.confirm.split(",") : undefined;
     // 予約が残る区画は、一覧を見せて確認してから切り替える
-    if (contracted && body.confirm !== "1") {
+    if (contracted && !confirmed) {
       const remaining = await store.read((db) => listActiveForSpace(db, id, today));
       if (remaining.length > 0) {
         return c.html(
@@ -220,7 +222,11 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
             ))}
             <form method="post" action={`/admin/spaces/${id}`}>
               <input type="hidden" name="contracted" value="1" />
-              <input type="hidden" name="confirm" value="1" />
+              <input
+                type="hidden"
+                name="confirm"
+                value={remaining.map((reservation) => reservation.id).join(",")}
+              />
               <button type="submit">期間契約ありにする</button>
             </form>
             <p>
@@ -231,8 +237,9 @@ export function adminRoutes({ store, mailer, config, now }: Deps) {
       }
     }
     await store.write((db) => {
-      // 確認画面を出すかの判定の後に申請された場合
-      if (contracted && body.confirm !== "1" && listActiveForSpace(db, id, today).length > 0) {
+      // 確認していない予約があれば切り替えない (判定や確認画面の表示の後に申請された場合)
+      const unseen = (reservation: { id: number }) => !confirmed?.includes(String(reservation.id));
+      if (contracted && listActiveForSpace(db, id, today).some(unseen)) {
         throw new DomainError("この区画に予約が入りました。もう一度操作して確認してください");
       }
       setContracted(db, id, contracted);
